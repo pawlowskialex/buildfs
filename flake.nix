@@ -9,7 +9,10 @@
       system = "aarch64-darwin";
     in
     {
-      packages.${system}.default = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { };
+      packages.${system} = {
+        default = nixpkgs.legacyPackages.${system}.callPackage ./nix/package.nix { };
+        fskit = nixpkgs.legacyPackages.${system}.callPackage ./nix/fskit.nix { };
+      };
 
       darwinModules.default = import ./nix/darwin.nix { inherit self; };
 

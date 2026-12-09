@@ -71,8 +71,9 @@ One-time setup: build and register the module, then enable it. This needs
 Xcode, and an Apple developer team of your own in
 `fskit/BuildFS.xcodeproj` (`DEVELOPMENT_TEAM`), because FSKit modules must be
 signed. Bundle identifiers belong to one team, so you'll also need to replace
-`com.pawlowskialex.buildfs` there, in `crates/buildfs/src/backend.rs` and in
-`fskit/install.sh`. FSKit's speed depends on `DataCacheHandler`, which is new in
+`com.pawlowskialex.buildfs` there, in `crates/buildfs/src/backend.rs`, in
+`fskit/install.sh`, and for Nix in `nix/fskit.nix` and `nix/fskit-install.sh`.
+With home-manager you can skip Xcode: see [Nix](#nix). FSKit's speed depends on `DataCacheHandler`, which is new in
 macOS 27, so earlier versions use NFS.
 
 ```sh
@@ -145,8 +146,26 @@ alone.
 
 - **`backend` is required.** The choice has to stay fixed once the agent is installed,
   and a Nix build can't tell whether the FSKit module is present.
-- **The FSKit module isn't included**, because it has to be signed with your own
-  developer team. Install it as described under [FSKit](#fskit).
+- **The FSKit module** has to be signed with your own developer team, which a Nix build
+  can't do. The flake builds it unsigned (`packages.aarch64-darwin.fskit`, without
+  Xcode), and the home-manager module can sign and install it during activation:
+
+  ```nix
+  services.buildfs.fskit = {
+    enable = true;
+    signingIdentity = "Apple Development: Jane Doe (AB12CD34EF)";
+    provisioningProfile = ./buildfs.provisionprofile;
+  };
+  ```
+
+  The identity has to be in your login keychain (`security find-identity -v -p
+  codesigning` lists them). The profile is for the module's App ID with the FSKit
+  Module capability; a development profile also has to list the Mac. Activation signs
+  and installs `~/Applications/BuildFS.app` only when the build, identity or profile
+  changes, and prints a warning instead of failing if it can't. Running FSKit volumes
+  restart when it does. Enable the extension in System Settings once afterwards. The
+  nix-darwin module doesn't do this, because its activation runs as root, without
+  your keychain.
 - **To stop a mount**, remove it from `mounts`; `uninstall-agent` refuses agents managed
   this way. Unmount an NFS mount first: removing it stops its server, and the mount left
   behind hangs anything that touches it until `umount -f`.
@@ -496,6 +515,7 @@ cargo test --workspace            # embednfs protocol suite, VFS and C API tests
 scripts/pjdfstest.sh              # POSIX suite, diffed against APFS (~8 min)
 MOUNT_KIND=fskit CLASSIFY=1 scripts/pjdfstest.sh   # the same on FSKit (~4 min)
 fskit/install.sh                  # build and register the module
+nix build .#fskit                 # the module, unsigned, without Xcode
 scripts/fskit-cli.sh              # CLI, both backends, attachments and agents, end to end
 scripts/fskit-smoke.sh <mount>    # functional checks (FSKIT=1 on FSKit)
 scripts/fskit-integrity.sh        # build, compress, remount, compare
